@@ -1516,6 +1516,11 @@ const SCENE_BACKGROUNDS = [
   { id: "dunes", label: "Desert dunes", photoId: 1001435 },
   { id: "forest", label: "Forest fog", photoId: 167699 },
   { id: "night", label: "Quiet night", photoId: 998641 },
+  { id: "kaaba-night", label: "Kaaba at night", photoId: 38789865, focus: "center 78%" },
+  { id: "madina-twilight", label: "Madina twilight", photoId: 34731314, focus: "center 78%" },
+  { id: "madina-sunset", label: "Madina sunset", photoId: 34246941 },
+  { id: "prayer-light", label: "Quiet prayer", photoId: 36600617, focus: "center 78%" },
+  { id: "mosque-prayer", label: "Golden mosque", photoId: 35829687, focus: "center 78%" },
 ];
 
 let sceneSheetMotion = 0;
@@ -1690,6 +1695,7 @@ async function applyScene(id, { quiet = false } = {}) {
     return;
   }
   incoming.style.backgroundImage = `url("${url}")`;
+  incoming.style.backgroundPosition = scene.focus || "center";
   incoming.classList.add("is-visible");
   current?.classList.remove("is-visible");
   sceneFront = 1 - sceneFront;
