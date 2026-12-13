@@ -804,7 +804,32 @@
           <div class="more-sheet__grab">
             <span class="more-sheet__handle" aria-hidden="true"></span>
           </div>
-          <h2 id="sceneSheetTitle" class="scene-sheet__title">Background</h2>
+          <div class="scene-sheet__head">
+            <h2 id="sceneSheetTitle" class="scene-sheet__title">Background</h2>
+            <div class="scene-sheet__actions">
+              <button
+                type="button"
+                id="sceneRandomBtn"
+                class="scene-sheet__icon-btn"
+                aria-label="Random background"
+                aria-pressed="false"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">shuffle</span>
+              </button>
+              <button
+                type="button"
+                id="scenePlainBtn"
+                class="scene-sheet__icon-btn"
+                aria-label="No background"
+                aria-pressed="true"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.75"/>
+                  <path d="M6.2 6.2 17.8 17.8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+                </svg>
+              </button>
+            </div>
+          </div>
           <div class="more-sheet__body">
             <div
               id="sceneGrid"

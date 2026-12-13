@@ -714,6 +714,7 @@ function activateSlide(slide) {
     item.classList.toggle("is-active", item === slide);
   });
   syncActiveFromSlide(slide);
+  syncRandomSceneForSlide(slide);
   void ensureFeedAhead();
 }
 
@@ -1508,6 +1509,7 @@ function toggleMoreMenu() {
 }
 
 const SCENE_STORAGE_KEY = "ayahday-scene";
+const SCENE_MODE_RANDOM = "random";
 const SCENE_BACKGROUNDS = [
   { id: "stars", label: "Starry night", photoId: 1252890 },
   { id: "dawn", label: "Dawn clouds", photoId: 66997 },
@@ -1526,7 +1528,9 @@ const SCENE_BACKGROUNDS = [
 let sceneSheetMotion = 0;
 let sceneLoadGeneration = 0;
 let sceneFront = 0;
+let sceneMode = "plain";
 let activeSceneId = "plain";
+const sceneByAyah = new Map();
 let sceneLoadHintTimer = null;
 const SCENE_LOAD_TIMEOUT_MS = 20000;
 const SCENE_LOAD_HINT_MS = 3200;
@@ -1539,8 +1543,9 @@ function sceneById(id) {
   return SCENE_BACKGROUNDS.find((scene) => scene.id === id) || null;
 }
 
-function readStoredSceneId() {
+function readStoredSceneMode() {
   const id = localStorage.getItem(SCENE_STORAGE_KEY);
+  if (id === SCENE_MODE_RANDOM) return "random";
   return sceneById(id) ? id : "plain";
 }
 
@@ -1627,8 +1632,17 @@ function syncSceneControls() {
     btn.setAttribute("aria-pressed", String(activeSceneId !== "plain"));
   }
   document.documentElement.classList.toggle("scene-on", activeSceneId !== "plain");
+  document.getElementById("sceneRandomBtn")?.setAttribute(
+    "aria-pressed",
+    String(sceneMode === "random"),
+  );
+  document.getElementById("scenePlainBtn")?.setAttribute(
+    "aria-pressed",
+    String(sceneMode === "plain"),
+  );
   document.querySelectorAll("#sceneGrid [data-scene-id]").forEach((tile) => {
-    tile.setAttribute("aria-selected", String(tile.dataset.sceneId === activeSceneId));
+    const selected = sceneMode !== "random" && tile.dataset.sceneId === activeSceneId;
+    tile.setAttribute("aria-selected", String(selected));
   });
 }
 
@@ -1663,12 +1677,13 @@ function hideSceneLayer() {
   setTimeout(finish, 560);
 }
 
-async function applyScene(id, { quiet = false } = {}) {
+async function applyScene(id, { quiet = false, persist = true } = {}) {
   const generation = ++sceneLoadGeneration;
   const scene = sceneById(id);
   if (!scene) {
+    sceneMode = "plain";
     activeSceneId = "plain";
-    writeStoredSceneId("plain");
+    if (persist) writeStoredSceneId("plain");
     syncSceneControls();
     setSceneLoading(false);
     hideSceneLoadHint();
@@ -1684,6 +1699,11 @@ async function applyScene(id, { quiet = false } = {}) {
     if (generation !== sceneLoadGeneration) return;
     setSceneLoading(false);
     if (!quiet) showSceneLoadHint();
+    if (persist) {
+      const stored = readStoredSceneMode();
+      sceneMode = stored === "random" ? "random" : sceneById(stored) ? "fixed" : "plain";
+      syncSceneControls();
+    }
     return;
   }
   if (generation !== sceneLoadGeneration) return;
@@ -1700,7 +1720,10 @@ async function applyScene(id, { quiet = false } = {}) {
   current?.classList.remove("is-visible");
   sceneFront = 1 - sceneFront;
   activeSceneId = scene.id;
-  writeStoredSceneId(scene.id);
+  if (persist) {
+    sceneMode = "fixed";
+    writeStoredSceneId(scene.id);
+  }
   syncSceneControls();
   restartSceneZoom();
   showSceneLayer();
@@ -1715,24 +1738,50 @@ function restartSceneZoom() {
   motion.style.animation = "";
 }
 
+function pickRandomSceneId(excludeId) {
+  const pool = SCENE_BACKGROUNDS.filter((scene) => scene.id !== excludeId);
+  const choices = pool.length ? pool : SCENE_BACKGROUNDS;
+  return choices[Math.floor(Math.random() * choices.length)].id;
+}
+
+function syncRandomSceneForSlide(slide) {
+  if (sceneMode !== "random" || !slide) return;
+  const ayahNumber = slide.dataset.ayahNumber;
+  if (!ayahNumber || slide.dataset.error === "true") return;
+  let sceneId = sceneByAyah.get(ayahNumber);
+  if (!sceneId) {
+    sceneId = pickRandomSceneId(activeSceneId === "plain" ? null : activeSceneId);
+    sceneByAyah.set(ayahNumber, sceneId);
+  }
+  if (sceneId === activeSceneId) return;
+  void applyScene(sceneId, { quiet: true, persist: false });
+}
+
 function selectScene(id) {
   closeSceneSheet();
-  if (id === activeSceneId) return;
+  if (id === "plain") {
+    if (sceneMode === "plain") return;
+    void applyScene("plain");
+    return;
+  }
+  if (sceneMode !== "random" && id === activeSceneId) return;
+  sceneMode = "fixed";
+  syncSceneControls();
   void applyScene(id);
+}
+
+function selectRandomScene() {
+  closeSceneSheet();
+  if (sceneMode === "random") return;
+  sceneMode = "random";
+  writeStoredSceneId(SCENE_MODE_RANDOM);
+  syncSceneControls();
+  syncRandomSceneForSlide(getActiveSlide());
 }
 
 function renderSceneGrid() {
   const grid = document.getElementById("sceneGrid");
   if (!grid || grid.childElementCount) return;
-  const plain = document.createElement("button");
-  plain.type = "button";
-  plain.className = "scene-tile scene-tile--plain";
-  plain.dataset.sceneId = "plain";
-  plain.setAttribute("role", "option");
-  plain.setAttribute("aria-label", "No background");
-  plain.innerHTML =
-    '<svg class="scene-tile__cancel" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M6.2 6.2 17.8 17.8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>';
-  grid.appendChild(plain);
 
   SCENE_BACKGROUNDS.forEach((scene) => {
     const tile = document.createElement("button");
@@ -1862,14 +1911,26 @@ function initSceneSheetDrag() {
 
 function initSceneBackground() {
   renderSceneGrid();
+  const stored = readStoredSceneMode();
+  if (stored === "random") sceneMode = "random";
+  else if (stored !== "plain") sceneMode = "fixed";
   syncSceneControls();
   document.getElementById("sceneBtn")?.addEventListener("click", (event) => {
     event.stopPropagation();
     toggleSceneSheet();
   });
+  document.getElementById("sceneRandomBtn")?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    selectRandomScene();
+  });
+  document.getElementById("scenePlainBtn")?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    selectScene("plain");
+  });
   initSceneSheetDrag();
-  const stored = readStoredSceneId();
-  if (stored !== "plain") void applyScene(stored, { quiet: true });
+  if (stored !== "plain" && stored !== "random") {
+    void applyScene(stored, { quiet: true });
+  }
 }
 
 function getShareTooltipEls() {
@@ -2021,7 +2082,7 @@ function fillSharePreviewCaptureRoot(root) {
     ayah.className = isArabic
       ? `font-naskh mt-3 text-base font-bold leading-[2.2] ${shareText} sm:text-lg`
       : isUrdu
-        ? `font-urduHeader mt-3 text-base font-bold leading-7 ${shareText} sm:text-lg`
+        ? `font-urduHeader mt-3 pr-[0.9em] text-base font-bold leading-7 ${shareText} sm:text-lg`
         : `mt-3 text-base font-bold leading-snug ${shareText} first-letter:uppercase sm:text-lg`;
     ayah.textContent = verseEl?.textContent ?? "";
 
